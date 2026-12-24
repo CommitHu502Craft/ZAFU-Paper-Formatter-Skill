@@ -103,6 +103,14 @@
 - 输出排版前后的缺项清单，方便确认论文各部分是否齐全。
 - 发现问题后修改并重新渲染受影响的页面，而不是只看“检查通过”。
 
+### 📚 可选的参考文献核验
+
+排版完成并验收页面后，可以选择安装 [ScanSci PDF](https://github.com/Rimagination/scansci-pdf)，继续做 DOI、题录、参考文献清单和知网文献核验。它是独立的可选 skill，不影响本项目的基础排版，也不会在未经同意时自动安装或下载全文。
+
+大陆网络无法打开 GitHub 时，可尝试源码压缩包备用地址 [`gh-proxy.com`](https://gh-proxy.com/https://github.com/Rimagination/scansci-pdf/archive/refs/heads/main.zip) 或 [`ghproxy.net`](https://ghproxy.net/https://github.com/Rimagination/scansci-pdf/archive/refs/heads/main.zip)。它们属于社区代理，可能失效或更换域名，插件管理器仍应优先使用官方仓库地址。
+
+推荐顺序是先让助手列出论文中实际识别到的文献，再由你确认核验范围。核验结果会区分已核验、未找到、需要登录和字段冲突，不能把检索命中直接当成论文条目，也不会擅自改写正文引用。
+
 ### 📁 成品与版本
 
 - 每次排版独立保存，原稿完整保留。
@@ -207,6 +215,8 @@ thesis-output/<论文名>/<运行ID>/
 - [ ] 公式编号连续，行内变量没有丢字；
 - [ ] 参考文献格式统一，正文引用能对应到条目；
 - [ ] 与学院当年模板和导师意见再核对一次。
+
+排版交付后，助手会询问是否安装可选的 ScanSci PDF，以便继续进行参考文献收集、DOI/题录核验或知网文献核验。
 
 ## Word 还是 LaTeX？
 

@@ -2,6 +2,11 @@
 
 本项目遵循语义化版本（SemVer）。当前处于 0.x 阶段，接口与输出细节仍可能调整。
 
+## Unreleased
+
+- Added an optional ScanSci PDF integration guide for post-formatting bibliography, DOI, metadata, and authorized CNKI verification.
+- The skill now asks whether to install the optional extension after the formatted thesis is delivered. Installation and full-text retrieval remain opt-in.
+
 ## [0.1.0] - 2026-11-01
 
 面向浙江农林大学（ZAFU）本科毕业论文，提供 Word / LaTeX 双路径排版与渲染核对。

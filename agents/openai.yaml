@@ -1,4 +1,4 @@
 interface:
   display_name: "Thesis Formatter"
   short_description: "Format Word or LaTeX theses with isolated, audited outputs."
-  default_prompt: "Use $thesis-docx-formatter to format this thesis in Word unless another backend is requested, preserve its wording and original file, insert required template cover and integrity pages verbatim without filling or editing them, add missing body headers, use final quality with actual rendered-page review unless a fast draft is requested, and deliver the formatted thesis with any remaining issues."
+  default_prompt: "Use $thesis-docx-formatter to format this thesis in Word unless another backend is requested, preserve its wording and original file, insert required template cover and integrity pages verbatim without filling or editing them, add missing body headers, use final quality with actual rendered-page review unless a fast draft is requested, deliver the formatted thesis with any remaining issues, then ask whether the user wants the optional ScanSci PDF extension for bibliography, DOI, or authorized CNKI verification."
