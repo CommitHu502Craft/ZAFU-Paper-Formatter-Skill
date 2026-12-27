@@ -1,6 +1,6 @@
 [project]
 name = "thesis-docx-formatter-skill"
-version = "0.1.0"
+version = "0.1.1"
 description = "Auditable thesis formatting for DOCX, Markdown, and plain-text sources."
 requires-python = ">=3.11"
 dependencies = [

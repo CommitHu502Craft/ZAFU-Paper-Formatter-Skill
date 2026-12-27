@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from typing import Callable
 
 from docx_ooxml import NS, qn
+from formatter_core.sections import is_cover_or_integrity_paragraph
 
 
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -34,7 +35,6 @@ def header_sections(document: ET.Element, files: dict[str, bytes]) -> list[dict]
             continue
         paragraphs = [node for node in content if node.tag == qn("p")]
         texts = ["".join(node.text or "" for node in paragraph.iter(qn("t"))) for paragraph in paragraphs]
-        visible = ["".join(node.itertext()) for paragraph in paragraphs for node in paragraph.findall(".//w:t", NS)]
         has_toc = any(re.sub(r"\s+", "", text) == "目录" for text in texts) or any(
             re.search(r"\bTOC\b", node.text or "", re.IGNORECASE)
             for paragraph in content for node in paragraph.iter(qn("instrText"))
@@ -42,14 +42,32 @@ def header_sections(document: ET.Element, files: dict[str, bytes]) -> list[dict]
             re.search(r"\bTOC\b", node.get(qn("instr"), ""), re.IGNORECASE)
             for paragraph in content for node in paragraph.iter(qn("fldSimple"))
         )
-        has_heading = any(re.match(r"^(?:[1-9]\d*(?:\.\d+){0,2}\s+\S|第[一二三四五六七八九十\d]+章\s*\S)", text.strip()) and not re.search(r"\.{3}|…{2}", text) for text in texts) or any(
+        toc_paragraph_indices: set[int] = set()
+        in_toc_field = False
+        for p_idx, (paragraph, text) in enumerate(zip(paragraphs, texts)):
+            style_node = paragraph.find("w:pPr/w:pStyle", NS)
+            style_val = style_node.get(qn("val"), "") if style_node is not None else ""
+            if re.match(r"^(?:TOC\s*\d*|zafu_toc_)", style_val, re.IGNORECASE):
+                toc_paragraph_indices.add(p_idx)
+            if in_toc_field:
+                toc_paragraph_indices.add(p_idx)
+            for node in paragraph.iter():
+                if node.tag == qn("instrText") and re.search(r"\bTOC\b", node.text or "", re.IGNORECASE):
+                    in_toc_field = True
+                    toc_paragraph_indices.add(p_idx)
+                elif node.tag == qn("fldChar") and node.get(qn("fldCharType")) == "end" and in_toc_field:
+                    in_toc_field = False
+            if paragraph.find(".//w:tab", NS) is not None and re.search(r"(?:\d+|[IVXLCDM]+)\s*$", text.strip()):
+                toc_paragraph_indices.add(p_idx)
+        non_toc_pairs = [(paragraph, text) for p_idx, (paragraph, text) in enumerate(zip(paragraphs, texts)) if p_idx not in toc_paragraph_indices]
+        has_heading = any(re.match(r"^(?:[1-9]\d*(?:\.\d+){0,2}\s+\S|第[一二三四五六七八九十\d]+章\s*\S)", text.strip()) and not re.search(r"\.{3}|…{2}", text) for _, text in non_toc_pairs) or any(
             re.fullmatch(r"(?:zafu_heading|Heading|heading)[1-6]", node.get(qn("val"), ""))
-            for paragraph, text in zip(paragraphs, texts)
+            for paragraph, text in non_toc_pairs
             if re.sub(r"\s+", "", text).lower() not in {"目录", "摘要", "中文摘要", "abstract"}
             for node in paragraph.findall("w:pPr/w:pStyle", NS)
         )
-        has_front = any("诚信承诺书" in text or "本科生毕业论文（设计）" in text for text in visible)
-        has_abstract = any(re.match(r"^(?:摘\s*要|中文摘要|Abstract)(?:\s*[:：]|\s+|\s*$)", text.strip(), re.I) for text in texts)
+        has_front = any(is_cover_or_integrity_paragraph(text) for text in texts)
+        has_abstract = any(re.match(r"^(?:摘\s*要|中文摘要|Abstract)(?:\s*[:：]|\s+|\s*$)", text.strip(), re.I) for _, text in non_toc_pairs)
         scope = "unknown"
         if has_toc:
             scope = "mixed" if has_heading or has_abstract else "toc"

@@ -966,7 +966,7 @@ def ensure_chapter_page_breaks(
     for index, paragraph in enumerate(body_paragraphs):
         if index < start:
             continue
-        if paragraph_style_id(paragraph) != "zafu_heading1":
+        if paragraph_style_id(paragraph) not in {"zafu_heading1", "zafu_references_heading"}:
             continue
         if index > 0:
             previous = body_paragraphs[index - 1]
@@ -3078,7 +3078,7 @@ def build_text_run_like(source_run: ET.Element, text: str) -> ET.Element:
 
 def build_ref_field(token: str, bookmark_name: str, source_run: ET.Element) -> ET.Element:
     field = ET.Element(qn("fldSimple"))
-    field.set(qn("instr"), f" REF {bookmark_name} \\\\h ")
+    field.set(qn("instr"), f" REF {bookmark_name} \\h ")
     run = ET.SubElement(field, qn("r"))
     source_rpr = source_run.find("w:rPr", NS)
     if source_rpr is not None:
@@ -3087,6 +3087,84 @@ def build_ref_field(token: str, bookmark_name: str, source_run: ET.Element) -> E
     text_node.text = token
     ensure_text_node_preserve(text_node, token)
     return field
+
+
+def _wrap_caption_label_bookmark(
+    paragraph: ET.Element,
+    label_text: str,
+    bookmark_start: ET.Element,
+    bookmark_end: ET.Element,
+) -> bool:
+    """Wrap only the leading caption label (e.g. '图1', '表2-1') in the bookmark so REF fields resolve to the label rather than the full caption title."""
+    full_text = element_text(paragraph)
+    stripped_offset = len(full_text) - len(full_text.lstrip())
+    label_start = stripped_offset
+    label_end = stripped_offset + len(label_text)
+    if full_text[label_start:label_end] != label_text:
+        return False
+
+    # Only perform run-level splitting when all text in the label span lives in direct <w:r> children.
+    children = list(paragraph)
+    consumed = 0
+    start_child_index: Optional[int] = None
+    end_child_index: Optional[int] = None
+    for child in children:
+        if child.tag != qn("r"):
+            if child.tag != qn("pPr") and element_text(child):
+                return False
+            continue
+        run_text = element_text(child)
+        run_len = len(run_text)
+        run_start = consumed
+        run_end = consumed + run_len
+        consumed = run_end
+        if run_end <= label_start:
+            continue
+        if run_start >= label_end:
+            break
+
+        # Split leading whitespace before label_start if needed.
+        active_run = child
+        active_start = run_start
+        if run_start < label_start < run_end:
+            split_at = label_start - run_start
+            before_run = build_text_run_like(active_run, run_text[:split_at])
+            after_run = build_text_run_like(active_run, run_text[split_at:])
+            idx = list(paragraph).index(active_run)
+            paragraph.remove(active_run)
+            paragraph.insert(idx, before_run)
+            paragraph.insert(idx + 1, after_run)
+            active_run = after_run
+            run_text = run_text[split_at:]
+            active_start = label_start
+
+        if start_child_index is None:
+            start_child_index = list(paragraph).index(active_run)
+
+        # Split trailing caption text after label_end if needed.
+        active_end = active_start + len(run_text)
+        if active_start < label_end < active_end:
+            split_at = label_end - active_start
+            label_run = build_text_run_like(active_run, run_text[:split_at])
+            rest_run = build_text_run_like(active_run, run_text[split_at:])
+            idx = list(paragraph).index(active_run)
+            paragraph.remove(active_run)
+            paragraph.insert(idx, label_run)
+            paragraph.insert(idx + 1, rest_run)
+            end_child_index = idx
+            break
+
+        end_child_index = list(paragraph).index(active_run)
+        if active_end >= label_end:
+            break
+
+    if start_child_index is None or end_child_index is None:
+        return False
+
+    paragraph.insert(start_child_index, bookmark_start)
+    # Inserting bookmark_start shifts end_child_index right by 1.
+    paragraph.insert(end_child_index + 2, bookmark_end)
+    return True
 
 
 def insert_caption_bookmarks(
@@ -3120,9 +3198,10 @@ def insert_caption_bookmarks(
         bookmark_end = ET.Element(qn("bookmarkEnd"))
         bookmark_end.set(qn("id"), str(bookmark_id))
         bookmark_id += 1
-        insert_at = 1 if paragraph.find("w:pPr", NS) is not None else 0
-        paragraph.insert(insert_at, bookmark_start)
-        paragraph.append(bookmark_end)
+        if not _wrap_caption_label_bookmark(paragraph, match.group(0), bookmark_start, bookmark_end):
+            insert_at = 1 if paragraph.find("w:pPr", NS) is not None else 0
+            paragraph.insert(insert_at, bookmark_start)
+            paragraph.append(bookmark_end)
         existing_names.add(bookmark_name)
         changes.append(
             {

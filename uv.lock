@@ -295,7 +295,7 @@ wheels = [
 
 [[package]]
 name = "thesis-docx-formatter-skill"
-version = "0.1.0"
+version = "0.1.1"
 source = { virtual = "." }
 dependencies = [
     { name = "bibtexparser" },

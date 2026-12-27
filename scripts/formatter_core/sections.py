@@ -11,6 +11,24 @@ REFERENCES_HEADING_RE = re.compile(
 )
 
 
+COVER_TITLE_RE = re.compile(r"^(?:浙江农林大学)?(?:本科生?|本科)?毕业论文[（(]设计[）)]$")
+INTEGRITY_TITLE_RE = re.compile(r"^(?:浙江农林大学)?(?:(?:本科生?|本科)?毕业论文[（(]设计[）)])?诚信承诺书$")
+
+
+def is_cover_title_paragraph(text: str) -> bool:
+    compact = re.sub(r"\s+", "", text or "")
+    return bool(COVER_TITLE_RE.fullmatch(compact))
+
+
+def is_integrity_title_paragraph(text: str) -> bool:
+    compact = re.sub(r"\s+", "", text or "")
+    return bool(INTEGRITY_TITLE_RE.fullmatch(compact))
+
+
+def is_cover_or_integrity_paragraph(text: str) -> bool:
+    return is_cover_title_paragraph(text) or is_integrity_title_paragraph(text)
+
+
 def is_references_heading(text: str) -> bool:
     return bool(REFERENCES_HEADING_RE.fullmatch(text or ""))
 
@@ -106,8 +124,8 @@ def inspect_requirements(audit: dict, rules: dict, ir: dict | None = None) -> di
     for p in paragraphs:
         roles.setdefault((p.get("role") or {}).get("role"), []).append(p.get("index"))
     texts = [re.sub(r"\s+", "", str(p.get("text") or "")) for p in paragraphs]
-    cover = any(re.fullmatch(r"(?:本科生?|本科)?毕业论文[（(]设计[）)]", t) for t in texts)
-    statement = any("诚信承诺书" in t for t in texts)
+    cover = any(is_cover_title_paragraph(t) for t in texts)
+    statement = any(is_integrity_title_paragraph(t) for t in texts)
     front = rules.get("front_matter") or {}
     template_pages = bool(front.get("preserve_cover_and_integrity_pages_from_template"))
     items = []
@@ -134,7 +152,7 @@ def inspect_requirements(audit: dict, rules: dict, ir: dict | None = None) -> di
         for ref in section.get("footerReferences") or []:
             inherited_footers[ref.get("type", "default")] = ref
         section_roles = {(p.get("role") or {}).get("role") for p in content}
-        has_cover = any(re.fullmatch(r"(?:本科生?|本科)?毕业论文[（(]设计[）)]", re.sub(r"\s+", "", p.get("text") or "")) or "诚信承诺书" in (p.get("text") or "") for p in content)
+        has_cover = any(is_cover_or_integrity_paragraph(p.get("text") or "") for p in content)
         body_section = bool(section_roles & {"abstract_paragraph_cn", "abstract_paragraph_en", "reference_entry"}) or not has_cover and bool(section_roles & {"heading1", "heading2"})
         if body_section:
             variants = ["default", "first"] if section.get("titlePg") else ["default"]

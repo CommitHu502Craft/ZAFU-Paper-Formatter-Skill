@@ -2,10 +2,23 @@
 
 本项目遵循语义化版本（SemVer）。当前处于 0.x 阶段，接口与输出细节仍可能调整。
 
-## Unreleased
+## [0.1.1] - 2026-12-27
 
-- Added an optional ScanSci PDF integration guide for post-formatting bibliography, DOI, metadata, and authorized CNKI verification.
-- The skill now asks whether to install the optional extension after the formatted thesis is delivered. Installation and full-text retrieval remain opt-in.
+### 新增
+
+- 新增可选的 [ScanSci PDF](references/scansci_pdf_integration.md) 文献核验集成说明及大陆网络备用镜像提示；排版交付后主动询问是否启用，未经同意不自动安装或下载全文。
+- 补充 README 安装方式说明与 Release 徽章，明确 Release 固定版与 `main` 分支源码的区别。
+
+### 修复
+
+- 修复分节识别与缺项检测中对“诚信承诺书”“本科生毕业论文（设计）”的子串误匹配问题：正文或摘要提及相关词句时不再被误判为模板前置页，从而避免摘要节与正文节丢失规定页眉及页码误报；同时在识别目录节时跳过 Word 更新后的制表符目录项，避免目录节被误判为 `mixed`。
+- 修复图表交叉引用书签范围过宽的问题：书签现在仅包裹题注标签（如“图1”“表1”），并修正 `REF` 域开关由 `\\h` 为 `\h`，Word 刷新域后正文交叉引用不再展开为整段题注文字。
+- 为 `references_heading`（参考文献标题）补充一级大纲层级（`outline_level: 0`）、与下段同页及章前分页规则，使“参考文献”正常进入目录并另起新页。
+- 修复 `validate_docx.py` 统计页脚 `PAGE` 域时未忽略 `<mc:Fallback>` 的问题，消除官方模板页脚中 `<mc:AlternateContent>` 触发的 `duplicate_page_fields` 误报警。
+
+### 测试
+
+- 114 个单元测试通过（新增分节误判、交叉引用标签书签、参考文献目录/分页与模板 `AlternateContent` 页脚校验 4 组回归用例）。
 
 ## [0.1.0] - 2026-11-01
 

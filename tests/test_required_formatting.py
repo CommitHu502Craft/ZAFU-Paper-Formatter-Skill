@@ -245,6 +245,93 @@ class PageGeometryTests(unittest.TestCase):
         self.assertEqual(caption_geometry_findings(pages, [{"images": []}]), [])
         self.assertEqual(analyze_text_layout(["前页正文", "学校页眉\n图1 实验结果\n正文"], {}, None), [])
 
+    def test_body_mentioning_cover_terms_and_word_toc_entries_keep_correct_section_scopes(self):
+        root = ET.Element(qn("document"))
+        body = ET.SubElement(root, qn("body"))
+
+        def paragraph(text, style=None, sect=False, tab_page=None):
+            p = ET.SubElement(body, qn("p"))
+            props = ET.SubElement(p, qn("pPr"))
+            if style:
+                ET.SubElement(props, qn("pStyle"), {qn("val"): style})
+            r = ET.SubElement(p, qn("r"))
+            ET.SubElement(r, qn("t")).text = text
+            if tab_page is not None:
+                ET.SubElement(r, qn("tab"))
+                ET.SubElement(r, qn("t")).text = tab_page
+            if sect:
+                ET.SubElement(props, qn("sectPr"))
+            return p
+
+        paragraph("本科生毕业论文（设计）")
+        paragraph("本科生毕业论文（设计）诚信承诺书", sect=True)
+        paragraph("目  录", "zafu_toc_title")
+        paragraph("1 核心架构", "TOC1", tab_page="2", sect=True)
+        paragraph("摘要：本文讨论针对封面与诚信承诺书等受保护区域的模板校验机制。", sect=True)
+        paragraph("1 核心架构", "zafu_heading1")
+        paragraph("正文规定页眉文字为“浙江农林大学本科生毕业论文（设计）”，且保护诚信承诺书。")
+        ET.SubElement(body, qn("sectPr"))
+
+        files = {"word/_rels/document.xml.rels": b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'}
+        self.assertEqual([s["scope"] for s in header_sections(root, files)], ["front_matter", "toc", "body", "body"])
+
+    def test_caption_bookmark_wraps_label_only_and_ref_uses_single_backslash(self):
+        from apply_ooxml_fixes import insert_caption_bookmarks, replace_cross_reference_runs, paragraph_nodes
+
+        root = ET.Element(qn("document"))
+        body = ET.SubElement(root, qn("body"))
+        p_body = ET.SubElement(body, qn("p"))
+        ET.SubElement(ET.SubElement(p_body, qn("r")), qn("t")).text = "流程如图1所示。"
+        p_cap = ET.SubElement(body, qn("p"))
+        ET.SubElement(p_cap, qn("pPr"))
+        ET.SubElement(ET.SubElement(p_cap, qn("r")), qn("t")).text = "图1 统一排版流水线架构图"
+
+        paragraphs = paragraph_nodes(body)
+        mapping, _ = insert_caption_bookmarks(paragraphs, 0, root)
+        self.assertEqual(mapping.get("图1"), "fig_1")
+
+        # Only '图1' should appear between bookmarkStart and bookmarkEnd.
+        children = list(p_cap)
+        start_idx = next(i for i, n in enumerate(children) if n.tag == qn("bookmarkStart"))
+        end_idx = next(i for i, n in enumerate(children) if n.tag == qn("bookmarkEnd"))
+        bookmarked_text = "".join("".join(t.text or "" for t in n.iter(qn("t"))) for n in children[start_idx + 1:end_idx])
+        self.assertEqual(bookmarked_text, "图1")
+        full_text = "".join(t.text or "" for t in p_cap.iter(qn("t")))
+        self.assertEqual(full_text, "图1 统一排版流水线架构图")
+
+        replace_cross_reference_runs(paragraphs, 0, mapping)
+        ref = p_body.find(".//w:fldSimple", NS)
+        self.assertIsNotNone(ref)
+        self.assertEqual(ref.get(qn("instr")), " REF fig_1 \\h ")
+
+    def test_references_heading_has_outline_level_and_page_break(self):
+        from apply_ooxml_fixes import ensure_chapter_page_breaks, paragraph_nodes
+
+        rules = load_rules(str(RULES))
+        specs = style_spec_from_rules(rules)
+        self.assertEqual(specs["zafu_references_heading"]["outlineLvl"], 0)
+        self.assertTrue(specs["zafu_references_heading"]["keepNext"])
+
+        root = ET.Element(qn("document"))
+        body = ET.SubElement(root, qn("body"))
+        for text, style in (("正文段落", "zafu_body"), ("参考文献", "zafu_references_heading")):
+            p = ET.SubElement(body, qn("p"))
+            ppr = ET.SubElement(p, qn("pPr"))
+            ET.SubElement(ppr, qn("pStyle"), {qn("val"): style})
+            ET.SubElement(ET.SubElement(p, qn("r")), qn("t")).text = text
+        paragraphs = paragraph_nodes(body)
+        log = ensure_chapter_page_breaks(paragraphs, 0, None)
+        self.assertIsNotNone(paragraphs[1].find("w:pPr/w:pageBreakBefore", NS))
+        self.assertEqual(len(log), 1)
+
+    def test_template_alternate_content_footer_does_not_trigger_duplicate_page_warning(self):
+        from validate_docx import field_integrity_check
+
+        template = ROOT / "assets" / "zafu_front_matter_template.docx"
+        errors, warnings = field_integrity_check(str(template))
+        self.assertEqual(errors, [])
+        self.assertFalse(any(w.get("kind") == "duplicate_page_fields" for w in warnings))
+
 
 if __name__ == "__main__":
     unittest.main()

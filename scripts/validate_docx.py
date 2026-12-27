@@ -349,6 +349,22 @@ def core_relationship_part_integrity_check(docx_path):
     return issues
 
 
+MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+MC_ALT_CONTENT = f"{{{MC_NS}}}AlternateContent"
+MC_CHOICE = f"{{{MC_NS}}}Choice"
+MC_FALLBACK = f"{{{MC_NS}}}Fallback"
+
+
+def _iter_active_xml(node: ET.Element):
+    """Iterate XML nodes while skipping mc:Fallback when a sibling mc:Choice exists."""
+    yield node
+    has_choice = node.tag == MC_ALT_CONTENT and any(child.tag == MC_CHOICE for child in node)
+    for child in node:
+        if has_choice and child.tag == MC_FALLBACK:
+            continue
+        yield from _iter_active_xml(child)
+
+
 def field_integrity_check(docx_path):
     """Check fields in each story without updating/saving Word or cached text."""
     errors = []
@@ -363,7 +379,7 @@ def field_integrity_check(docx_path):
             for story in stories:
                 stack = []
                 instructions = []
-                for node in story.iter():
+                for node in _iter_active_xml(story):
                     if node.tag == qn("fldChar"):
                         kind = node.get(qn("fldCharType"))
                         if kind == "begin":
